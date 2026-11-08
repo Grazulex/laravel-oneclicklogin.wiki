@@ -155,21 +155,27 @@ Adds context data to the magic link.
 
 **Returns:** `MagicLinkBuilder` instance for chaining
 
-##### `maxUses(int $uses): self`
+##### `bindToIp(?string $ip = null): self`
 
-Sets the maximum number of uses for the magic link.
-
-**Parameters:**
-- `$uses` (int): Maximum number of uses (default: 1)
-
-**Returns:** `MagicLinkBuilder` instance for chaining
-
-##### `bindToIp(string $ip = null): self`
-
-Binds the magic link to a specific IP address.
+Binds the magic link to a specific IP address. The link can then only be consumed from that IP address. Links generated during an HTTP request are bound automatically when `ip_binding` is enabled.
 
 **Parameters:**
 - `$ip` (string|null): IP address to bind to (null for current request IP)
+
+**Returns:** `MagicLinkBuilder` instance for chaining
+
+##### `bindToDevice(?string $userAgent = null): self`
+
+Binds the magic link to a device (user agent). The link can then only be consumed with the same user agent. Links generated during an HTTP request are bound automatically when `device_binding` is enabled.
+
+**Parameters:**
+- `$userAgent` (string|null): User agent to bind to (null for current request user agent)
+
+**Returns:** `MagicLinkBuilder` instance for chaining
+
+##### `skipRateLimit(): self`
+
+Bypasses the `rate_limit.issue_per_email_per_hour` limit for this link.
 
 **Returns:** `MagicLinkBuilder` instance for chaining
 
@@ -179,7 +185,7 @@ Generates and saves the magic link.
 
 **Returns:** `MagicLink` model instance
 
-**Throws:** `MagicLinkException` if generation fails
+**Throws:** `Exception` when `rate_limit.issue_per_email_per_hour` is exceeded, `InvalidArgumentException` when `security.hash_algorithm` is not supported
 
 **Example:**
 ```php
@@ -211,9 +217,15 @@ if ($consumer->isValid()) {
 
 ##### `canUse(): bool`
 
-Checks if the magic link can be used (not already consumed and within usage limits).
+Checks if the magic link can be used (valid and not already consumed).
 
 **Returns:** `bool` - True if can be used
+
+##### `allowsClient(?string $ip, ?string $userAgent): bool`
+
+Checks if the given client satisfies the IP and device bindings of the link. `consume()` returns `null` when it does not.
+
+**Returns:** `bool` - True if the client may use the link
 
 ##### `isExpired(): bool`
 
@@ -261,14 +273,12 @@ The Eloquent model representing a magic link.
 
 - `id` (int): Primary key
 - `email` (string): Email address associated with the link
-- `token_hash` (string): Hashed token for security
+- `token_hash` (string): Hashed token (see `security.hash_algorithm`)
 - `redirect_url` (string): URL to redirect after authentication
 - `expires_at` (Carbon): Expiration timestamp
-- `used_at` (Carbon|null): Timestamp when link was used
-- `max_uses` (int): Maximum number of uses
-- `used_count` (int): Current usage count
-- `ip_address` (string|null): IP address when created
-- `user_agent` (string|null): User agent when created
+- `used_at` (Carbon|null): Timestamp when link was used (links are single-use)
+- `ip_address` (string|null): Bound IP address before use, IP address of the consuming request after use
+- `user_agent` (string|null): Bound user agent before use, user agent of the consuming request after use
 - `context` (array|null): Context data (JSON)
 - `meta` (array|null): Metadata (JSON)
 - `created_at` (Carbon): Creation timestamp
@@ -276,9 +286,9 @@ The Eloquent model representing a magic link.
 
 #### Methods
 
-##### `getUrl(): string`
+##### `$link->url` (string attribute)
 
-Gets the full URL for the magic link.
+The full URL for the magic link, available right after `generate()` (the plain token is not stored). Built from the `signed_route_name` route, signed when `security.signed_urls` is enabled and using `https://` when `security.require_https` is enabled.
 
 **Returns:** `string` - The complete magic link URL
 
@@ -457,7 +467,6 @@ $link = OneClickLogin::for('admin@example.com')
         'invited_by' => auth()->id(),
         'role' => 'admin'
     ])
-    ->maxUses(3)
     ->bindToIp()
     ->generate();
 ```

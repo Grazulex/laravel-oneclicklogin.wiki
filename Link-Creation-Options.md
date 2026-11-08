@@ -80,30 +80,26 @@ $link = OneClickLogin::for('user@example.com')
     ->generate();
 ```
 
-### Usage-Based Expiration
+### Single Use
 
-#### Single Use (Default)
+Magic links are single-use: a link is consumed on its first successful use and cannot be used again. Generate a new link for each login.
+
+## IP & Device Binding
+
 ```php
 $link = OneClickLogin::for('user@example.com')
-    ->maxUses(1) // Default behavior
+    ->bindToIp()      // only usable from the IP address of the current request
+    ->bindToDevice()  // only usable with the user agent of the current request
+    ->generate();
+
+// Or bind to explicit values
+$link = OneClickLogin::for('user@example.com')
+    ->bindToIp('203.0.113.10')
+    ->bindToDevice($request->userAgent())
     ->generate();
 ```
 
-#### Multiple Uses
-```php
-$link = OneClickLogin::for('user@example.com')
-    ->maxUses(5)
-    ->expiresInHours(24)
-    ->generate();
-```
-
-#### Unlimited Uses (with time limit)
-```php
-$link = OneClickLogin::for('user@example.com')
-    ->maxUses(-1) // Unlimited
-    ->expiresInDays(7)
-    ->generate();
-```
+Enable `ip_binding` / `device_binding` in the [configuration](Configuration#ip--device-binding) to bind every link generated during an HTTP request automatically.
 
 ## Context Data
 
@@ -347,9 +343,7 @@ class MagicLinkTemplate
         return OneClickLogin::for($email)
             ->redirectTo('/reset-password')
             ->expiresInMinutes(30)
-            ->maxUses(1)
             ->bindToIp()
-            ->signed()
             ->withMeta([
                 'type' => 'password_reset',
                 'security_level' => 'high'
@@ -424,17 +418,18 @@ $link = OneClickLogin::for('user@example.com')
 ### Security Best Practices
 
 ```php
-// High security setup
+// High security setup (links are always single-use)
 $link = OneClickLogin::for('sensitive@example.com')
     ->expiresInMinutes(10)     // Short expiration
-    ->maxUses(1)               // Single use only
     ->bindToIp()               // IP binding
-    ->signed()                 // Signed URLs
+    ->bindToDevice()           // Device binding
     ->withMeta([
         'security_level' => 'high',
-        'requires_2fa' => true
     ])
     ->generate();
+
+// Signed URLs and HTTPS are enabled in config/oneclicklogin.php:
+// 'security' => ['signed_urls' => true, 'require_https' => true]
 ```
 
 ### Performance Optimization
@@ -507,7 +502,6 @@ Mail::to($user->email)->send(new WelcomeEmail($link));
 $link = OneClickLogin::for($email)
     ->redirectTo('/change-password')
     ->expiresInMinutes(30)
-    ->maxUses(1)
     ->bindToIp()
     ->withMeta(['type' => 'password_reset'])
     ->generate();
@@ -520,7 +514,6 @@ $link = OneClickLogin::for($email)
 $link = OneClickLogin::for($email)
     ->redirectTo('/support/dashboard')
     ->expiresInHours(2)
-    ->maxUses(3)
     ->withContext([
         'support_session_id' => Str::uuid(),
         'restricted_access' => true

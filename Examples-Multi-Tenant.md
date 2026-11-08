@@ -376,7 +376,6 @@ class TenantMagicLinkService
         return OneClickLogin::for($email)
             ->redirectTo($redirectUrl)
             ->expiresInDays(7)
-            ->maxUses($existingUser ? 1 : 3) // Allow multiple attempts for new users
             ->withMeta([
                 'type' => 'tenant_invitation',
                 'organization_id' => $organization->id,
@@ -402,7 +401,6 @@ class TenantMagicLinkService
         return OneClickLogin::for($ownerEmail)
             ->redirectTo('/setup/organization')
             ->expiresInHours(24)
-            ->maxUses(5) // Allow multiple attempts during setup
             ->withMeta([
                 'type' => 'owner_setup',
                 'organization_id' => $organization->id,

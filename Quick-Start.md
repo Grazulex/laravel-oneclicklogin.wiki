@@ -220,15 +220,11 @@ class ApiMagicLinkController extends Controller
 
 // config/oneclicklogin.php
 return [
-    'rate_limiting' => [
-        'enabled' => true,
-        'max_attempts' => 3,
-        'decay_minutes' => 60,
-    ],
-    
-    'cleanup' => [
-        'enabled' => true,
-        'frequency' => 'daily',
+    'rate_limit' => [
+        // Magic links generated per email address per hour
+        'issue_per_email_per_hour' => 3,
+        // Verification attempts per client per minute
+        'consume_per_ip_per_min' => 20,
     ],
 ];
 ```
@@ -291,18 +287,16 @@ return [
     'ttl_minutes' => 10,
     
     // Enable rate limiting
-    'rate_limiting' => [
-        'enabled' => true,
-        'max_attempts' => 3,
+    'rate_limit' => [
+        'issue_per_email_per_hour' => 3,
+        'consume_per_ip_per_min' => 10,
     ],
     
-    // Use signed URLs
-    'signed_urls' => true,
-    
-    // Enable logging
-    'logging' => [
-        'enabled' => true,
-        'channel' => 'security',
+    'security' => [
+        // Use signed URLs (share links with $link->url)
+        'signed_urls' => true,
+        // Only accept magic links over HTTPS
+        'require_https' => true,
     ],
 ];
 ```

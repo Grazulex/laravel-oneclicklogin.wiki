@@ -61,15 +61,18 @@ Add these optional environment variables to your `.env` file:
 
 ```env
 # Magic Link Configuration
-MAGIC_LINK_TTL=15
-MAGIC_LINK_MAX_ATTEMPTS=3
-MAGIC_LINK_RATE_LIMIT=5
-MAGIC_LINK_CLEANUP_ENABLED=true
-MAGIC_LINK_DEFAULT_REDIRECT=/dashboard
+ONECLICKLOGIN_TTL_MINUTES=15
+ONECLICKLOGIN_DEFAULT_REDIRECT_URL=/dashboard
+ONECLICKLOGIN_REDIRECT_ON_INVALID="/login?invalid=1"
+
+# Rate Limiting
+ONECLICKLOGIN_RATE_ISSUE_PER_EMAIL_PER_HOUR=5
+ONECLICKLOGIN_RATE_CONSUME_PER_IP_PER_MIN=20
 
 # Security Settings
-MAGIC_LINK_SIGNED_URLS=true
-MAGIC_LINK_HASH_ALGORITHM=sha256
+ONECLICKLOGIN_SIGNED_URLS=true
+ONECLICKLOGIN_REQUIRE_HTTPS=true
+ONECLICKLOGIN_HASH_ALGORITHM=sha256
 ```
 
 ## Post-Installation Setup
@@ -104,11 +107,11 @@ Customize rate limiting in your configuration:
 
 ```php
 // config/oneclicklogin.php
-'rate_limiting' => [
-    'enabled' => true,
-    'max_attempts' => 5,
-    'decay_minutes' => 60,
-    'key_generator' => 'ip', // or 'email'
+'rate_limit' => [
+    // Magic links generated per email address per hour (0 disables)
+    'issue_per_email_per_hour' => 5,
+    // Verification attempts per client per minute (0 disables)
+    'consume_per_ip_per_min' => 20,
 ],
 ```
 

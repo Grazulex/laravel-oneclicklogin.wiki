@@ -258,7 +258,6 @@ class VendorController extends Controller
         $link = OneClickLogin::for($vendor->email)
             ->redirectTo('/vendor/onboarding')
             ->expiresInDays(7)
-            ->maxUses(3) // Allow multiple attempts during onboarding
             ->withMeta([
                 'type' => 'vendor_invitation',
                 'invited_by' => auth()->id(),

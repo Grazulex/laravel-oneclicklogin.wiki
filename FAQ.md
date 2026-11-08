@@ -81,13 +81,7 @@ $link = OneClickLogin::for('user@example.com')
 
 ### Can I create multi-use magic links?
 
-Yes, you can set the maximum number of uses:
-
-```php
-$link = OneClickLogin::for('user@example.com')
-    ->maxUses(5)
-    ->generate();
-```
+No. Magic links are single-use: a link is consumed on its first successful use. Generate a new link for each login (the per-email limit is configured with `rate_limit.issue_per_email_per_hour`).
 
 ### What happens if a user doesn't exist?
 
@@ -115,26 +109,28 @@ $link = OneClickLogin::for('user@example.com')
 
 ### How does rate limiting work?
 
-Rate limiting prevents abuse by limiting the number of magic link requests per time period:
+Rate limiting prevents abuse by limiting link generation per email address and verification attempts per client:
 
 ```php
 // config/oneclicklogin.php
-'rate_limiting' => [
-    'enabled' => true,
-    'max_attempts' => 5,
-    'decay_minutes' => 60,
+'rate_limit' => [
+    'issue_per_email_per_hour' => 5, // 0 disables the limit
+    'consume_per_ip_per_min' => 20,  // 0 disables the limit
 ],
 ```
 
 ### Can I bind magic links to IP addresses?
 
-Yes, for additional security:
+Yes, for additional security. Bind a link explicitly:
 
 ```php
 $link = OneClickLogin::for('user@example.com')
-    ->bindToIp()
+    ->bindToIp()      // IP address of the current request
+    ->bindToDevice()  // user agent of the current request
     ->generate();
 ```
+
+Or enable `ip_binding` / `device_binding` in the configuration to bind every link generated during an HTTP request. A bound link can only be consumed from the same IP address / device. See [Configuration](Configuration#ip--device-binding).
 
 ### How do I clean up expired links?
 
