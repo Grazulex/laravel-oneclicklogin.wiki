@@ -158,20 +158,35 @@ The package includes proper indexing for performance. For high-traffic applicati
 
 ### How do I send magic links via email?
 
-You need to implement your own email sending logic:
+Use `send()` instead of `generate()`: the link is created and emailed with the shipped `MagicLinkMail` notification.
 
 ```php
-$link = OneClickLogin::for('user@example.com')->generate();
+// To an address
+OneClickLogin::for('user@example.com')->redirectTo('/dashboard')->send();
 
-Mail::to('user@example.com')->send(new MagicLinkMail($link->getUrl()));
+// To a user using the Notifiable trait
+OneClickLogin::to($user)->send();
+```
+
+From the command line: `php artisan oneclicklogin:generate user@example.com --send`.
+
+To customize the email, point `notifications.mail` to your own notification class (see [API Reference › Notifications](API-Reference#notifications)). You can still call `generate()` and deliver `$link->url` yourself.
+
+### Can I send magic links by SMS?
+
+Yes, with `->via('sms')` and a notifiable recipient. The shipped `MagicLinkSms` notification uses the channel set in `sms_channel` (`vonage` by default); install the matching channel package (e.g. `laravel/vonage-notification-channel`) and define the route on your model (`routeNotificationForVonage()`).
+
+```php
+OneClickLogin::to($user)->via('sms')->send();
 ```
 
 ### Can I use custom notification channels?
 
-Yes, you can send magic links via any notification channel (SMS, Slack, etc.):
+Yes. Add a key to the `notifications` configuration with your notification class, then select it with `via()`:
 
 ```php
-$user->notify(new MagicLinkNotification($link, 'sms'));
+// config/oneclicklogin.php: 'notifications' => [..., 'slack' => App\Notifications\SlackMagicLink::class]
+OneClickLogin::to($user)->via('mail', 'slack')->send();
 ```
 
 ### What if email delivery fails?

@@ -5,7 +5,7 @@ Laravel OneClickLogin provides several Artisan commands to help you manage magic
 ## Table of Contents
 
 - [magic-link:cleanup](#magic-linkcleanup)
-- [magic-link:generate](#magic-linkgenerate)
+- [oneclicklogin:generate](#oneclicklogingenerate)
 - [magic-link:stats](#magic-linkstats)
 - [magic-link:verify](#magic-linkverify)
 - [magic-link:revoke](#magic-linkrevoke)
@@ -77,14 +77,14 @@ protected function schedule(Schedule $schedule)
 }
 ```
 
-## magic-link:generate
+## oneclicklogin:generate
 
-Generates a new magic link for testing or administrative purposes.
+Generates a new magic link for an email address and, with `--send`, emails it.
 
 ### Usage
 
 ```bash
-php artisan magic-link:generate {email}
+php artisan oneclicklogin:generate {email}
 ```
 
 ### Arguments
@@ -97,51 +97,33 @@ php artisan magic-link:generate {email}
 
 | Option | Description | Default |
 |--------|-------------|---------|
-| `--redirect=URL` | Redirect URL after authentication | `/dashboard` |
-| `--expires=MINUTES` | Expiration time in minutes | 15 |
-| `--max-uses=COUNT` | Maximum number of uses | 1 |
-| `--meta=JSON` | JSON metadata to attach | `{}` |
-| `--show-url` | Display the full URL instead of just token | false |
-| `--qr-code` | Generate QR code for the link | false |
+| `--url=URL` | Redirect URL after authentication | `/` |
+| `--ttl=MINUTES` | Expiration time in minutes | `ttl_minutes` |
+| `--force` | Skip the `rate_limit.issue_per_email_per_hour` limit | false |
+| `--send` | Email the link to the address, using the `notifications.mail` class (`MagicLinkMail` by default) | false |
 
 ### Examples
 
 ```bash
-# Generate basic magic link
-php artisan magic-link:generate user@example.com
+# Generate a link and print it
+php artisan oneclicklogin:generate user@example.com
 
 # Generate with custom redirect and expiration
-php artisan magic-link:generate admin@example.com --redirect=/admin --expires=60
+php artisan oneclicklogin:generate admin@example.com --url=/admin --ttl=60
 
-# Generate with metadata
-php artisan magic-link:generate user@example.com --meta='{"source":"cli","admin_id":123}'
-
-# Show full URL
-php artisan magic-link:generate user@example.com --show-url
-
-# Generate multiple-use link
-php artisan magic-link:generate support@example.com --max-uses=5 --expires=1440
-
-# Generate QR code (requires simplesoftwareio/simple-qrcode)
-php artisan magic-link:generate user@example.com --qr-code
+# Generate and email the link
+php artisan oneclicklogin:generate user@example.com --send
 ```
 
 ### Output
 
 ```
-Magic Link Generated
-====================
-
-Email: user@example.com
-Token: abc123def456ghi789jkl012mno345pqr678stu901vwx234yzab567cde890fgh123
-Expires: 2024-08-25 15:30:00 (in 15 minutes)
-Redirect: /dashboard
-Max Uses: 1
-
-Full URL: http://localhost:8000/auth/magic-link/abc123def456ghi789jkl012mno345pqr678stu901vwx234yzab567cde890fgh123
-
-✓ Magic link generated successfully!
+Magic link generated for user@example.com
+Link: http://localhost:8000/magic-link/verify/abc123def456...
+Magic link sent by email to user@example.com
 ```
+
+Without `--send`, the last line is a reminder that the link has not been delivered. The email is sent as an on-demand notification to the address, so it works even when no user exists yet. Make sure your mailer is configured (`MAIL_MAILER`, ...).
 
 ## magic-link:stats
 

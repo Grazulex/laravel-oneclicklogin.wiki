@@ -6,6 +6,7 @@ This document provides a comprehensive reference for the Laravel OneClickLogin p
 
 - [Facades](#facades)
 - [Services](#services)
+- [Notifications](#notifications)
 - [Models](#models)
 - [Events](#events)
 - [HTTP Endpoints](#http-endpoints)
@@ -35,6 +36,22 @@ Creates a new magic link builder for the specified email address.
 **Example:**
 ```php
 $builder = OneClickLogin::for('user@example.com');
+```
+
+##### `to(object $notifiable): MagicLinkBuilder`
+
+Creates a builder for a recipient (typically a user using the `Notifiable` trait). The link email is the recipient mail route (`routeNotificationFor('mail')`), or its `email_field` attribute. `send()` then notifies the recipient.
+
+**Parameters:**
+- `$notifiable` (object): The recipient of the link
+
+**Returns:** `MagicLinkBuilder` instance
+
+**Throws:** `InvalidArgumentException` when no email address can be resolved
+
+**Example:**
+```php
+$link = OneClickLogin::to($user)->via('mail')->send();
 ```
 
 ##### `consume(string $token): MagicLinkConsumer`
@@ -195,6 +212,100 @@ $link = OneClickLogin::for('user@example.com')
     ->generate();
 ```
 
+##### `to(object $notifiable): self`
+
+Sets the recipient notified by `send()`. Without a recipient, `send()` emails the link to the builder email address (on-demand notification).
+
+**Returns:** `MagicLinkBuilder` instance for chaining
+
+##### `via(string|array ...$channels): self`
+
+Sets the delivery channels used by `send()`: `mail` (default), `sms`, or any other key of the `notifications` configuration.
+
+**Returns:** `MagicLinkBuilder` instance for chaining
+
+**Throws:** `InvalidArgumentException` when no channel is given
+
+```php
+OneClickLogin::to($user)->via('mail', 'sms')->send();
+OneClickLogin::to($user)->via(['mail', 'sms'])->send();
+```
+
+##### `send(): MagicLink`
+
+Generates the magic link (like `generate()`) and delivers it through each selected channel, using the notification class configured under `notifications.<channel>`. The delivery configuration is checked before the link is created, so a misconfiguration never leaves an unsent link behind.
+
+**Returns:** `MagicLink` model instance
+
+**Throws:**
+- `InvalidArgumentException` when a channel has no notification class, the configured class does not extend `Illuminate\Notifications\Notification`, or a channel other than `mail` is used without a notifiable recipient (`to($user)`)
+- `Exception` when `rate_limit.issue_per_email_per_hour` is exceeded (nothing is sent)
+
+**Example:**
+```php
+// Email to a plain address
+OneClickLogin::for('user@example.com')
+    ->redirectTo('/dashboard')
+    ->send();
+
+// SMS to a user (requires an SMS notification channel)
+OneClickLogin::to($user)
+    ->via('sms')
+    ->expiresInMinutes(10)
+    ->send();
+```
+
+## Notifications
+
+The package ships the notifications used by `send()`. Each one receives the `MagicLink` as constructor argument and exposes `$link`, `$url` (captured at creation, since the plain token is never stored) and `$expiresAt`.
+
+### `Grazulex\OneClickLogin\Notifications\MagicLinkMail`
+
+Default class of `notifications.mail`. Sends a mail message with a "Log in" button, the link lifetime in minutes and a single-use notice. Its texts go through `__()`, so they can be translated with JSON translation files. `toArray()` (database channel) returns the email and the expiration only, never the URL.
+
+### `Grazulex\OneClickLogin\Notifications\MagicLinkSms`
+
+Default class of `notifications.sms`. Sends a short text containing the link through the channel set in `sms_channel` (`vonage` by default). The SMS channel package is not included: install the one you use (e.g. `laravel/vonage-notification-channel` or `laravel-notification-channels/twilio`) and give your notifiable the matching route (`routeNotificationForVonage()`, `routeNotificationForTwilio()`...). The text is available from `toSms()`, `toVonage()` and `toTwilio()`.
+
+### Custom notifications
+
+Point `notifications.mail`, `notifications.sms`, or a new key, to your own class. Extending `Grazulex\OneClickLogin\Notifications\MagicLinkNotification` gives you `$url`, `$expiresAt` and `minutesRemaining()`:
+
+```php
+namespace App\Notifications;
+
+use Grazulex\OneClickLogin\Notifications\MagicLinkNotification;
+use Illuminate\Notifications\Messages\MailMessage;
+
+class BrandedMagicLink extends MagicLinkNotification
+{
+    public function via(object $notifiable): array
+    {
+        return ['mail'];
+    }
+
+    public function toMail(object $notifiable): MailMessage
+    {
+        return (new MailMessage())
+            ->subject('Sign in to Acme')
+            ->action('Sign in', $this->url);
+    }
+}
+```
+
+```php
+// config/oneclicklogin.php
+'notifications' => [
+    'mail' => App\Notifications\BrandedMagicLink::class,
+    'sms' => Grazulex\OneClickLogin\Notifications\MagicLinkSms::class,
+    'slack' => App\Notifications\SlackMagicLink::class, // ->via('slack')
+],
+```
+
+When a configured class does not exist (for instance the former `App\Notifications\MagicLinkMail` default left in a published configuration), the package notification of that channel is used.
+
+> Queued notifications: the URL is stored in the notification when it is created, so a subclass implementing `ShouldQueue` still delivers a working link.
+
 ## MagicLinkConsumer
 
 The consumer class for verifying and consuming magic links.
@@ -274,6 +385,7 @@ The Eloquent model representing a magic link.
 - `id` (int): Primary key
 - `email` (string): Email address associated with the link
 - `token_hash` (string): Hashed token (see `security.hash_algorithm`)
+- `token_lookup` (string|null): Indexed SHA-256 of the token, used to find the link in a single query (`null` for links created before the column existed)
 - `redirect_url` (string): URL to redirect after authentication
 - `expires_at` (Carbon): Expiration timestamp
 - `used_at` (Carbon|null): Timestamp when link was used (links are single-use)
@@ -291,6 +403,18 @@ The Eloquent model representing a magic link.
 The full URL for the magic link, available right after `generate()` (the plain token is not stored). Built from the `signed_route_name` route, signed when `security.signed_urls` is enabled and using `https://` when `security.require_https` is enabled.
 
 **Returns:** `string` - The complete magic link URL
+
+##### `MagicLink::findByToken(string $token, ?Builder $query = null): ?MagicLink` (static)
+
+Finds the link matching a plain token, optionally within a query (e.g. active links only). The link is located with one indexed query on `token_lookup`, then its hash is verified once. Links created before `token_lookup` existed are still found when `security.legacy_token_scan` is enabled.
+
+##### `MagicLink::lookupFor(string $token): string` (static)
+
+Returns the lookup identifier (SHA-256) stored in `token_lookup` for a plain token.
+
+##### `MagicLink::supportsTokenLookup(): bool` (static)
+
+Whether the `magic_links` table has the `token_lookup` column (i.e. the upgrade migration has been run). `MagicLink::flushTokenLookupCache()` forgets the cached detection.
 
 ##### `isExpired(): bool`
 

@@ -85,6 +85,9 @@ $link = OneClickLogin::for('user@example.com')
     // Hash algorithm for stored tokens (sha256, bcrypt, argon2id)
     'hash_algorithm' => env('ONECLICKLOGIN_HASH_ALGORITHM', 'sha256'),
 
+    // Verify links created before the token_lookup column one by one
+    'legacy_token_scan' => env('ONECLICKLOGIN_LEGACY_TOKEN_SCAN', true),
+
     // Token length in bytes (minimum 32 for security)
     'token_length' => (int) env('ONECLICKLOGIN_TOKEN_LENGTH', 32),
 
@@ -102,11 +105,17 @@ Algorithm used to hash the token stored in `token_hash`:
 
 | Value | Notes |
 |-------|-------|
-| `sha256` (default) | Fast, indexed lookup. Recommended: tokens are 64 random characters. |
+| `sha256` (default) | Fast. Recommended: tokens are 64 random characters. |
 | `bcrypt` | Uses your application's bcrypt hasher settings. |
 | `argon2id` | Requires PHP built with Argon2 support. |
 
 Any other value throws an `InvalidArgumentException` when a link is generated (`php artisan oneclicklogin:validate` reports it too). Changing the algorithm does not invalidate existing links: links hashed with bcrypt/argon2 (including links created by previous versions of the package) are still verified.
+
+Whatever the algorithm, every link also stores the SHA-256 of its token in the indexed `token_lookup` column. Verifying a token is a single indexed query followed by one hash check, so its cost does not grow with the number of links in the table (bcrypt/argon2id hashes are no longer checked one by one).
+
+#### `security.legacy_token_scan`
+
+Links hashed with bcrypt/argon2id **before** the `token_lookup` column existed have no lookup value, so they can only be found by verifying them one by one. This option (enabled by default) keeps them working. When verifying a link, only active (unexpired, unused) legacy links are checked, so this fallback becomes free once they have expired. Disable it after they have all expired or been pruned (`php artisan oneclicklogin:prune`) to remove the fallback entirely.
 
 #### `security.signed_urls`
 
@@ -136,6 +145,25 @@ When enabled, `$link->url` always uses `https://` and the verification route rej
 
 When you use the `RateLimitMagicLinks` middleware on your own routes, you can still pass explicit values (`RateLimitMagicLinks::class.':10,5'` = 10 attempts per 5 minutes); without parameters it uses `consume_per_ip_per_min`.
 
+### Delivery (Notifications)
+
+```php
+// Notification class used by send() for each delivery channel
+'notifications' => [
+    'mail' => env('ONECLICKLOGIN_MAIL_NOTIFICATION', 'Grazulex\OneClickLogin\Notifications\MagicLinkMail'),
+    'sms' => env('ONECLICKLOGIN_SMS_NOTIFICATION', 'Grazulex\OneClickLogin\Notifications\MagicLinkSms'),
+],
+
+// Notification channel used by the package SMS notification
+'sms_channel' => env('ONECLICKLOGIN_SMS_CHANNEL', 'vonage'),
+```
+
+- Each key of `notifications` is a channel name accepted by `->via(...)`; its value is a notification class receiving the `MagicLink` as constructor argument. You can add your own keys (e.g. `'slack' => App\Notifications\SlackMagicLink::class`).
+- When a configured class does not exist, the package notification of that channel is used. Configurations published by earlier versions point to `App\Notifications\MagicLinkMail` / `App\Notifications\MagicLinkSms`: they keep working with the shipped notifications until you create those classes.
+- `sms_channel` is the channel returned by `MagicLinkSms::via()` (`vonage`, `twilio`, or a custom channel class). The SMS channel package is not included with OneClickLogin: install it separately.
+
+See [API Reference › Notifications](API-Reference#notifications) for details.
+
 ## Environment Variables
 
 ```env
@@ -154,6 +182,7 @@ ONECLICKLOGIN_DEVICE_BINDING=false
 
 # Security
 ONECLICKLOGIN_HASH_ALGORITHM=sha256
+ONECLICKLOGIN_LEGACY_TOKEN_SCAN=true
 ONECLICKLOGIN_TOKEN_LENGTH=32
 ONECLICKLOGIN_SIGNED_URLS=false
 ONECLICKLOGIN_REQUIRE_HTTPS=false
@@ -161,6 +190,11 @@ ONECLICKLOGIN_REQUIRE_HTTPS=false
 # Rate Limiting (0 disables a limit)
 ONECLICKLOGIN_RATE_ISSUE_PER_EMAIL_PER_HOUR=5
 ONECLICKLOGIN_RATE_CONSUME_PER_IP_PER_MIN=20
+
+# Delivery
+ONECLICKLOGIN_MAIL_NOTIFICATION="Grazulex\OneClickLogin\Notifications\MagicLinkMail"
+ONECLICKLOGIN_SMS_NOTIFICATION="Grazulex\OneClickLogin\Notifications\MagicLinkSms"
+ONECLICKLOGIN_SMS_CHANNEL=vonage
 ```
 
 ## Upgrade Notes: Renamed and Removed Keys
@@ -180,6 +214,7 @@ Behavior changes to review when upgrading:
 - Rejected links now redirect to `redirect_on_invalid` (default `/login?invalid=1`) instead of the `login` named route.
 - The verification route is limited to `rate_limit.consume_per_ip_per_min` attempts per minute (previously a fixed 10 attempts per 5 minutes).
 - New links are hashed with `security.hash_algorithm` (`sha256` by default) instead of the application's default hasher. Existing links remain valid.
+- Links are now found through the indexed `token_lookup` column. Existing installations should publish and run the upgrade migration (see [Installation](Installation#upgrading-adding-the-token_lookup-column)); until then the package keeps working with the previous lookup.
 - If your published configuration file sets `security.signed_urls` or `security.require_https` to `true`, these protections are now enforced.
 
 ## Configuration Validation

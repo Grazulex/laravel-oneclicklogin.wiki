@@ -41,8 +41,6 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Grazulex\OneClickLogin\Facades\OneClickLogin;
-use Illuminate\Support\Facades\Mail;
-use App\Mail\MagicLinkMail;
 
 class MagicLinkController extends Controller
 {
@@ -57,61 +55,55 @@ class MagicLinkController extends Controller
             'email' => 'required|email|exists:users,email'
         ]);
 
-        // Generate magic link
-        $link = OneClickLogin::for($request->email)
+        // Generate the magic link and email it
+        OneClickLogin::for($request->email)
             ->redirectTo('/dashboard')
             ->expiresInMinutes(15)
-            ->generate();
-
-        // Send via email
-        Mail::to($request->email)->send(new MagicLinkMail($link->getUrl()));
+            ->send();
 
         return back()->with('success', 'Magic link sent! Check your email.');
     }
 }
 ```
 
-### Create Email Template
+`send()` uses the shipped `Grazulex\OneClickLogin\Notifications\MagicLinkMail` notification: a "Log in" button, the link lifetime and a single-use notice. With a user model using the `Notifiable` trait, `OneClickLogin::to($user)->send()` notifies the user directly.
+
+### Customize the Email (optional)
+
+Create your own notification and point `notifications.mail` to it:
 
 ```php
 <?php
 
-namespace App\Mail;
+namespace App\Notifications;
 
-use Illuminate\Mail\Mailable;
-use Illuminate\Mail\Mailables\Content;
-use Illuminate\Mail\Mailables\Envelope;
+use Grazulex\OneClickLogin\Notifications\MagicLinkNotification;
+use Illuminate\Notifications\Messages\MailMessage;
 
-class MagicLinkMail extends Mailable
+class MagicLinkMail extends MagicLinkNotification
 {
-    public function __construct(
-        public string $magicUrl
-    ) {}
-
-    public function envelope(): Envelope
+    public function via(object $notifiable): array
     {
-        return new Envelope(
-            subject: 'Your Magic Login Link',
-        );
+        return ['mail'];
     }
 
-    public function content(): Content
+    public function toMail(object $notifiable): MailMessage
     {
-        return new Content(
-            view: 'emails.magic-link',
-        );
+        return (new MailMessage())
+            ->subject('Your Magic Login Link')
+            ->line('Click the button below to log in to your account:')
+            ->action('Log In Now', $this->url)
+            ->line("This link expires in {$this->minutesRemaining()} minutes and can only be used once.");
     }
 }
 ```
 
-```html
-<!-- resources/views/emails/magic-link.blade.php -->
-<h1>Your Login Link</h1>
-<p>Click the link below to log in to your account:</p>
-<a href="{{ $magicUrl }}" style="background: #007bff; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px;">
-    Log In Now
-</a>
-<p><small>This link expires in 15 minutes and can only be used once.</small></p>
+```php
+// config/oneclicklogin.php
+'notifications' => [
+    'mail' => App\Notifications\MagicLinkMail::class,
+    // ...
+],
 ```
 
 ### Set Up Routes

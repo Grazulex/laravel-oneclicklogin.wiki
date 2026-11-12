@@ -40,6 +40,7 @@ CREATE TABLE magic_links (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     email VARCHAR(255) NOT NULL,
     token_hash VARCHAR(255) NOT NULL,
+    token_lookup VARCHAR(64) NULL,
     redirect_url VARCHAR(255) NOT NULL,
     expires_at TIMESTAMP NOT NULL,
     used_at TIMESTAMP NULL,
@@ -51,9 +52,23 @@ CREATE TABLE magic_links (
     updated_at TIMESTAMP NULL,
     INDEX idx_email (email),
     INDEX idx_token_hash (token_hash),
+    INDEX idx_token_lookup (token_lookup),
     INDEX idx_expires_at (expires_at)
 );
 ```
+
+`token_lookup` holds the SHA-256 of the token, whatever `security.hash_algorithm` is: a link is found with a single indexed query instead of checking every bcrypt/argon2id hash.
+
+#### Upgrading: adding the `token_lookup` column
+
+If your `magic_links` table was created by an earlier version, publish and run the upgrade migration:
+
+```bash
+php artisan vendor:publish --provider="Grazulex\OneClickLogin\OneClickLoginServiceProvider" --tag="oneclicklogin-upgrade-migrations"
+php artisan migrate
+```
+
+The migration only adds the column when it is missing. Until it is run, the package keeps working as before (the column is detected automatically). Links created before the upgrade remain valid; see `security.legacy_token_scan` in [Configuration](Configuration).
 
 ### 4. Environment Configuration
 
