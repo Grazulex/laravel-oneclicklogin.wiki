@@ -306,6 +306,48 @@ When a configured class does not exist (for instance the former `App\Notificatio
 
 > Queued notifications: the URL is stored in the notification when it is created, so a subclass implementing `ShouldQueue` still delivers a working link.
 
+### New device alert
+
+When `new_device_alert.enabled` is `true` (see [Configuration › New Device Alert](Configuration#new-device-alert)), the `Grazulex\OneClickLogin\Listeners\NotifyNewDeviceLogin` listener handles the `Grazulex\OneClickLogin\Events\MagicLinkUsed` event (`$magicLink`, `$ipAddress`, `$userAgent`) and sends a notification when the link was consumed from an IP address or a user agent never seen for its email address. The listener is registered by the package: do not register it again in your application.
+
+#### `Grazulex\OneClickLogin\Notifications\NewDeviceLogin`
+
+Default class of `new_device_alert.notification`. Sends a mail message with the time of the login, the IP address and the user agent (stripped of markup characters and shortened, since it is chosen by the client). Its texts go through `__()`.
+
+| Property | Type | Description |
+|----------|------|-------------|
+| `$link` | `MagicLink` | The consumed link |
+| `$ipAddress` | `string\|null` | IP address the link was consumed from |
+| `$userAgent` | `string\|null` | User agent the link was consumed with |
+| `$unknown` | `array` | What was not recognized: `['ip']`, `['user_agent']` or both |
+| `$loggedInAt` | `CarbonInterface` | When the link was consumed |
+
+`toArray()` (database channel) returns `email`, `ip_address`, `user_agent`, `unknown` and `logged_in_at`.
+
+To customize the alert, extend the class (or write any notification with the same constructor arguments) and set it in the configuration:
+
+```php
+namespace App\Notifications;
+
+use Grazulex\OneClickLogin\Notifications\NewDeviceLogin;
+
+class SuspiciousLogin extends NewDeviceLogin
+{
+    public function via(object $notifiable): array
+    {
+        return ['mail', 'database'];
+    }
+}
+```
+
+```php
+// config/oneclicklogin.php
+'new_device_alert' => [
+    'enabled' => true,
+    'notification' => App\Notifications\SuspiciousLogin::class,
+],
+```
+
 ## MagicLinkConsumer
 
 The consumer class for verifying and consuming magic links.

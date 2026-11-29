@@ -78,6 +78,42 @@ $link = OneClickLogin::for('user@example.com')
 
 > Both keys are also accepted under `security` (`security.ip_binding`, `security.device_binding`).
 
+### New Device Alert
+
+```php
+'new_device_alert' => [
+    // Notify the user when a link is consumed from an unknown IP address or user agent
+    'enabled' => env('ONECLICKLOGIN_NEW_DEVICE_ALERT', false),
+
+    // Notification class of the alert
+    'notification' => env('ONECLICKLOGIN_NEW_DEVICE_NOTIFICATION', 'Grazulex\OneClickLogin\Notifications\NewDeviceLogin'),
+
+    // What is compared with previous logins: 'ip' and/or 'user_agent'
+    'check' => ['ip', 'user_agent'],
+
+    // Also alert on the first login of an email address
+    'alert_on_first_login' => env('ONECLICKLOGIN_NEW_DEVICE_ALERT_ON_FIRST_LOGIN', false),
+
+    // Days an IP address / user agent stays known after its last login (0 = forever)
+    'remember_days' => (int) env('ONECLICKLOGIN_NEW_DEVICE_REMEMBER_DAYS', 90),
+
+    // Cache store holding the known devices (null = default store)
+    'cache_store' => env('ONECLICKLOGIN_NEW_DEVICE_CACHE_STORE'),
+],
+```
+
+A magic link opened from an unexpected place may have been forwarded or intercepted. When `enabled` is `true`, the package listens to the `MagicLinkUsed` event and notifies the owner of the link whenever it is consumed from an IP address **or** a user agent that was never seen for their email address. The feature is disabled by default; nothing has to be registered in your application.
+
+- **What is "known"**: the IP addresses and user agents of previous successful logins of the same email address. They are stored hashed (SHA-256) in the cache, per email address, for `remember_days` after their last use (the 20 most recent values of each are kept). The store must be persistent (`redis`, `database`, `file`...): with the `array` store nothing is remembered between requests and no alert is ever sent. Flushing the cache resets the history.
+- **First login**: with no history to compare with, the first login of an email address is recorded silently. Set `alert_on_first_login` to `true` to be alerted for it too.
+- **One alert per new device**: the new IP address / user agent becomes known as soon as it is used, so the next login from it does not alert again.
+- **`check`**: limit the comparison to `['ip']` (ignore browser updates) or `['user_agent']` (ignore changing networks, e.g. mobile users). A missing value (link consumed without IP address or user agent) is ignored.
+- **Recipient**: the user found through `user_model` / `email_field` when that model uses the `Notifiable` trait; otherwise the alert is emailed to the address of the link.
+- **`notification`**: any notification class; it receives the `MagicLink`, the IP address, the user agent and the list of unknown attributes (`['ip']`, `['user_agent']` or both). When the configured class does not exist, the package notification is used. See [API Reference › New device alert](API-Reference#new-device-alert).
+- A failure while sending the alert is reported to your exception handler and never blocks the login.
+
+> Links bound with `ip_binding` / `device_binding` can only be consumed by the client that requested them; the alert is complementary and compares with the *previous logins* instead.
+
 ### Security Settings
 
 ```php
@@ -179,6 +215,13 @@ ONECLICKLOGIN_REDIRECT_ON_INVALID="/login?invalid=1"
 # Binding
 ONECLICKLOGIN_IP_BINDING=false
 ONECLICKLOGIN_DEVICE_BINDING=false
+
+# New device alert
+ONECLICKLOGIN_NEW_DEVICE_ALERT=false
+ONECLICKLOGIN_NEW_DEVICE_NOTIFICATION="Grazulex\OneClickLogin\Notifications\NewDeviceLogin"
+ONECLICKLOGIN_NEW_DEVICE_ALERT_ON_FIRST_LOGIN=false
+ONECLICKLOGIN_NEW_DEVICE_REMEMBER_DAYS=90
+ONECLICKLOGIN_NEW_DEVICE_CACHE_STORE=
 
 # Security
 ONECLICKLOGIN_HASH_ALGORITHM=sha256
